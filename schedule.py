@@ -1,3 +1,4 @@
+from datetime import timedelta
 from http.client import HTTPException
 
 
@@ -6,11 +7,19 @@ DAY_NAMES = ["Понедельник", "Вторник", "Среда", "Четв
 WEEK_NAMES = {"1": "нечётная", "2": "чётная"}
 HELP = """Расписание ЛЭТИ
 
+/near_lesson 1101 — ближайшая пара
+/tomorrow 1101 — завтра (если завтра воскресенье, то в понедельник)
 /monday 1 1101 — понедельник нечётной недели
 /all 2 1101 — вся чётная неделя
 
 Вместо monday можно написать другой день по-английски.
 1 — нечётная неделя, 2 — чётная. 1101 — пример номера группы."""
+
+
+def week_for(day, first_day):
+    monday = first_day - timedelta(days=first_day.weekday())
+    weeks = (day - monday).days // 7
+    return str(weeks % 2 + 1)
 
 
 def lessons_for(days, weekday, week):
@@ -46,14 +55,17 @@ class ScheduleBot:
     def __init__(self, api):
         self.api = api
 
-    def answer(self, text):
+    def answer(self, text, now):
         parts = text.split()
         if not parts:
             return HELP
         command = parts[0].lstrip("/").split("@", 1)[0].lower()
         if command in ("start", "help"):
             return HELP
-        if command in DAYS or command == "all":
+        if command in ("tomorrow", "near_lesson"):
+            if len(parts) != 2:
+                return f"Пример: /{command} 1101"
+        elif command in DAYS or command == "all":
             if len(parts) != 3 or parts[1] not in WEEK_NAMES:
                 return f"Пример: /{command} 1 1101. Неделя: 1 или 2."
         else:
@@ -64,6 +76,11 @@ class ScheduleBot:
             days = self.api.schedule(group)
             if days is None:
                 return f"Группа {group} не найдена в опубликованном расписании."
+            if command in ("tomorrow", "near_lesson"):
+                first, last = self.api.semester()
+                if command == "tomorrow":
+                    return self.tomorrow(days, group, now, first, last)
+                return self.near_lesson(days, group, now, first, last)
             week = parts[1]
             header = f"Группа {group}, {WEEK_NAMES[week]} неделя"
             weekdays = range(7) if command == "all" else [DAYS.index(command)]
@@ -73,3 +90,27 @@ class ScheduleBot:
             return "\n\n".join(sections)
         except (OSError, HTTPException, ValueError, KeyError, TypeError, AttributeError):
             return "Не удалось получить или прочитать расписание ЛЭТИ. Попробуйте позже."
+
+    def tomorrow(self, days, group, now, first, last):
+        day = now.date() + timedelta(days=1)
+        if day.weekday() == 6:
+            day += timedelta(days=1)
+        if not first <= day <= last:
+            return "Эта дата вне опубликованного семестра."
+        week = week_for(day, first)
+        header = f"Группа {group}, {day:%d.%m.%Y}, {WEEK_NAMES[week]} неделя"
+        return header + "\n\n" + show_day(days, day.weekday(), week)
+
+    def near_lesson(self, days, group, now, first, last):
+        today = now.date()
+        seconds = now.hour * 3600 + now.minute * 60 + now.second
+        for shift in range(15):
+            day = today + timedelta(days=shift)
+            if day < first:
+                continue
+            if day > last:
+                break
+            for lesson in lessons_for(days, day.weekday(), week_for(day, first)):
+                if day > today or lesson["start_time_seconds"] >= seconds:
+                    return f"Группа {group}, {day:%d.%m.%Y}\n" + show_lesson(lesson)
+        return "В расписании на ближайшие две недели занятий нет."
