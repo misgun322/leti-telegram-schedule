@@ -33,17 +33,27 @@ def run(telegram, bot):
             continue
 
         for update in updates:
+            if not isinstance(update, dict) or type(update.get("update_id")) is not int:
+                print("Пропущено обновление Telegram без корректного номера.")
+                continue
             offset = update["update_id"] + 1
             message = update.get("message")
             if message is None:
                 continue
+            if not isinstance(message, dict):
+                print("Пропущено сообщение Telegram неверного формата.")
+                continue
+            chat = message.get("chat")
+            if not isinstance(chat, dict) or type(chat.get("id")) is not int:
+                print("Пропущено сообщение Telegram без номера чата.")
+                continue
             text = message.get("text")
-            if text is None:
+            if not isinstance(text, str):
                 answer = "Отправьте команду текстом. Список команд: /help"
             else:
                 answer = bot.answer(text, datetime.now(MOSCOW))
             try:
-                telegram.send(message["chat"]["id"], answer)
+                telegram.send(chat["id"], answer)
             except (OSError, HTTPException, ValueError, KeyError, TypeError):
                 print("Не удалось отправить ответ в Telegram.")
 
