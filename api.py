@@ -36,14 +36,19 @@ class TelegramApi:
         form = urlencode(params).encode("utf-8")
         request = Request(self.base_url + method, data=form)
         data = read_json(request, 35)
-        if not data["ok"]:
+        if not isinstance(data, dict):
+            raise ValueError("Ожидался объект JSON от Telegram.")
+        if data.get("ok") is not True:
             raise ValueError("Telegram отклонил запрос.")
         return data["result"]
 
     def updates(self, offset):
-        return self.call("getUpdates", {
+        updates = self.call("getUpdates", {
             "offset": offset, "timeout": 25, "allowed_updates": '["message"]',
         })
+        if not isinstance(updates, list):
+            raise ValueError("Ожидался список обновлений Telegram.")
+        return updates
 
     def send(self, chat_id, text):
         while len(text) > 4000:
