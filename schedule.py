@@ -7,13 +7,11 @@ DAY_NAMES = ["Понедельник", "Вторник", "Среда", "Четв
 WEEK_NAMES = {"1": "нечётная", "2": "чётная"}
 HELP = """Расписание ЛЭТИ
 
-/near_lesson 1101 — ближайшая пара
-/tomorrow 1101 — завтра (если завтра воскресенье, то в понедельник)
-/monday 1 1101 — понедельник нечётной недели
-/all 2 1101 — вся чётная неделя
-
-Вместо monday можно написать другой день по-английски.
-1 — нечётная неделя, 2 — чётная. 1101 — пример номера группы."""
+«Ближайшая пара» — следующее занятие.
+«Завтра» — расписание на завтра. Если завтра воскресенье, покажу понедельник.
+«Выбрать день» — расписание на выбранный день и чётность недели.
+«Вся неделя» — расписание на все дни выбранной недели.
+«Сменить группу» — ввести другой номер группы."""
 
 
 def week_for(day, first_day):
@@ -71,7 +69,10 @@ class ScheduleBot:
         else:
             return HELP
 
-        group = parts[-1]
+        week = parts[1] if len(parts) == 3 else None
+        return self.get_schedule(command, parts[-1], now, week)
+
+    def get_schedule(self, command, group, now, week=None):
         try:
             days = self.api.schedule(group)
             if days is None:
@@ -81,7 +82,6 @@ class ScheduleBot:
                 if command == "tomorrow":
                     return self.tomorrow(days, group, now, first, last)
                 return self.near_lesson(days, group, now, first, last)
-            week = parts[1]
             header = f"Группа {group}, {WEEK_NAMES[week]} неделя"
             weekdays = range(7) if command == "all" else [DAYS.index(command)]
             sections = [header]
